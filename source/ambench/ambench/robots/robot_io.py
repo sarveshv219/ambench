@@ -173,7 +173,11 @@ class RobotIO:
         return math_utils.quat_mul(offset.unsqueeze(0).expand(quat_link_w.shape[0], -1), quat_link_w)
 
     def apply(self, command: RobotCommand) -> None:
-        """Apply a complete command to the articulation."""
+        """Stage a complete command; the scene flushes it before the physics step.
+
+        DirectRLEnv calls scene.write_data_to_sim() after _apply_action().
+        Flushing here too submits external forces twice on CPU physics.
+        """
         self.robot.permanent_wrench_composer.set_forces_and_torques(
             forces=command.force_b.unsqueeze(1),
             torques=command.torque_b.unsqueeze(1),
@@ -190,7 +194,6 @@ class RobotIO:
                 command.motor_arm_position_targets,
                 joint_ids=self.motor_arm_joint_ids,
             )
-        self.robot.write_data_to_sim()
         if command.motor_thrusts is not None:
             self._propeller_animation.update(command.motor_thrusts, self.dt)
 

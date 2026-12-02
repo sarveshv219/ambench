@@ -2,7 +2,7 @@
   <img src="assets/ambench-overview.png" width="100%" alt="AM-Bench: aerial manipulation platforms, tasks, controllers, and disturbances" />
 </p>
 
-# AM-Bench
+# AM-Bench — aerial manipulation RL fork
 
 **A modular simulation suite and benchmark for aerial manipulation policy learning.**
 
@@ -14,6 +14,25 @@
 [![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen.svg)](https://pre-commit.com/)
 
 [**[Project page]**](https://ambench.github.io/) &ensp; [**[Documentation]**](https://ambench.github.io/docs/) &ensp; [**[Paper]**](https://arxiv.org/abs/2609.00641)
+
+This is [sarveshv219/ambench](https://github.com/sarveshv219/ambench), an experimental
+reinforcement-learning fork of [AM-Bench](https://github.com/ambench/ambench).
+It adds state-based PPO, geometric PD and torque-space INDI control, free-space
+wipe-trajectory tracking, a 30 s to 15 s goal-period curriculum, checkpoint
+resume/initialization, and browser playback with Viser.
+
+**Current scope:** stable flight and EE tracking before surface contact. The RL
+wipe goal is 0.6 m in front of the window; this is not a completed contact-wiping
+benchmark. The upstream 12-family registry, imitation-learning integrations,
+authorship and licensing are retained. Checkpoints and generated runs are not
+included.
+
+| Start here | Contents |
+| --- | --- |
+| [PPO guide](source/ambench_learn/ambench_learn/policies/ppo/README.md) | Installation extras, smoke test, evaluation and SSH playback |
+| [Wiping workflow](source/ambench_learn/ambench_learn/policies/ppo/WIPE_TRACKING.md) | Stationary reaching, trajectory curriculum, full training commands and resume |
+| [RL design](RL_DESIGN.md) | Embodiment, action/observation frames, rewards, controllers and termination rules |
+| [Experiment notes](source/ambench_learn/ambench_learn/policies/ppo/EXPERIMENTS.md) | Measured local results and unresolved tracking limitations |
 
 Standardized benchmarks have driven robot manipulation learning, but they overwhelmingly
 assume a fixed, ground-supported base. Aerial manipulation breaks that assumption: the
@@ -34,8 +53,10 @@ embodiment, control, disturbances, and policy choice interact in that regime.
   rotor actuator saturation, all switchable per environment.
 - **Policy-learning baselines** — ACT, Diffusion Policy, and OpenPI (π₀ / π₀.₅), sharing
   one canonical LeRobot dataset format, plus scripted experts for every task.
-- **One action interface** — absolute end-effector pose, or absolute base pose and arm
-  joints when a policy should command the whole body directly.
+- **Experimental RL in this fork** — state PPO for UAQuad and the EE oracle,
+  explicit INDI control, stationary/moving goals, and goal-period curriculum.
+- **Action interfaces** — upstream absolute EE/base-joint commands plus the PPO
+  acceleration/body-rate/yaw/arm interface described in [RL_DESIGN.md](RL_DESIGN.md).
 
 ## Installation
 
@@ -45,7 +66,7 @@ Python 3.11 are required. WSL and Docker are not maintained paths.
 Once Isaac Sim and Isaac Lab are installed:
 
 ```bash
-git clone https://github.com/ambench/ambench.git
+git clone git@github.com:sarveshv219/ambench.git
 cd ambench
 source ../IsaacLab/env_isaaclab/bin/activate
 ./scripts/setup/install.sh
@@ -53,7 +74,13 @@ export JAX_PLATFORMS=cpu
 export ACADOS_SOURCE_DIR="$(pwd)/ext/acados"
 export LD_LIBRARY_PATH="$ACADOS_SOURCE_DIR/lib:$ACADOS_SOURCE_DIR/build:$LD_LIBRARY_PATH"
 python scripts/environments/list_envs.py
+uv pip install -e 'source/ambench_learn[ppo-viewer]'
 ```
+
+If Isaac Sim and Isaac Lab are already installed in a repository-local `.venv`,
+activate it with `source .venv/bin/activate` instead. A bare virtual environment
+is not a complete Isaac installation; follow the upstream installation guide for
+that prerequisite. The `.venv` itself is ignored by Git.
 
 The standard installer initializes Pyroki and acados, builds the acados libraries,
 installs their Python interfaces, and installs the two AM-Bench packages from
@@ -86,6 +113,13 @@ python scripts/data/record_demos_scripted.py \
 ```
 
 ## Documentation
+
+The fork's current RL commands and implementation choices live in the local
+[PPO guide](source/ambench_learn/ambench_learn/policies/ppo/README.md),
+[wiping workflow](source/ambench_learn/ambench_learn/policies/ppo/WIPE_TRACKING.md)
+and [RL design](RL_DESIGN.md). They cover changes not present in the upstream
+website. Experimental results are documented separately and do not claim a
+solved wiping task.
 
 [ambench.github.io/docs](https://ambench.github.io/docs/) covers installation, the
 environment registry, configuration, demonstration collection, policy evaluation, and

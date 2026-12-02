@@ -17,7 +17,14 @@ from omni.usd import get_context
 from pxr import Gf, Sdf, UsdGeom, Vt
 
 if TYPE_CHECKING:
-    from ambench.tasks.press_button.press_button_env import PressButton
+    from ambench.tasks.press_button.press_button_env import PressButton, PressButtonRL
+
+
+def sample_rl_wind(env: PressButtonRL, env_ids: torch.Tensor, max_force_n: float) -> None:
+    """Sample a world-frame external force per environment for the EE baseline."""
+    env.wind_force_w[env_ids] = math_utils.sample_uniform(
+        -max_force_n, max_force_n, (len(env_ids), 3), device=env.device
+    )
 
 
 def randomize_button_position_on_wall(

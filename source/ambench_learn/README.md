@@ -1,6 +1,6 @@
 # `ambench_learn` — AM-Bench Policy Learning Extension
 
-Imitation learning, data pipelines, and policy evaluation for
+Imitation learning, experimental state-based PPO, data pipelines, and policy evaluation for
 [AM-Bench](https://ambench.github.io/) aerial manipulation tasks.
 
 ## Contents
@@ -12,6 +12,7 @@ Imitation learning, data pipelines, and policy evaluation for
 | `policies/act/` | ACT training and evaluation |
 | `policies/dp/` | Diffusion Policy training and evaluation |
 | `policies/pi/` | OpenPI (π₀ / π₀.₅) evaluation adapters |
+| `policies/ppo/` | State PPO, wipe curriculum, evaluation and Viser playback |
 | `processor/` | Observation and action processing |
 | `eval/` | Rollout execution and result aggregation |
 
@@ -28,8 +29,13 @@ Policy-specific extras are available:
 ```bash
 uv pip install -e "source/ambench_learn[act]"   # ACT
 uv pip install -e "source/ambench_learn[dp]"    # Diffusion Policy
+uv pip install -e "source/ambench_learn[ppo]"   # state PPO
+uv pip install -e "source/ambench_learn[ppo-viewer]"  # PPO plus browser playback
 uv pip install -e "source/ambench_learn[all]"   # everything
 ```
+
+See the local [PPO guide](ambench_learn/policies/ppo/README.md) and
+[wiping workflow](ambench_learn/policies/ppo/WIPE_TRACKING.md) for this fork's RL extensions.
 
 See the [policy guides](https://ambench.github.io/docs/policies/) for training
 and evaluation workflows.

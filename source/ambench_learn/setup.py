@@ -39,6 +39,7 @@ INSTALL_REQUIRES = [
 ]
 
 EXTRAS_REQUIRE = {
+    "ppo": ["rsl-rl-lib==3.1.2"],
     "act": [
         "ipython>=9.2.0",
         "matplotlib>=3.10.3",
@@ -75,6 +76,7 @@ EXTRAS_REQUIRE = {
         "zarr==2.16.0",
     ],
 }
+EXTRAS_REQUIRE["ppo-viewer"] = EXTRAS_REQUIRE["ppo"] + ["viser>=0.2.23,<0.3", "trimesh>=4.5,<5"]
 EXTRAS_REQUIRE["all"] = sorted({dep for deps in EXTRAS_REQUIRE.values() for dep in deps})
 
 

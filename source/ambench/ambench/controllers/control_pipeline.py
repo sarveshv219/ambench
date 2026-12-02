@@ -24,6 +24,13 @@ from ambench.controllers.pyroki_ik_ctrl import (
     PyrokiIKControllerConfig,
     ik_compute,
 )
+from ambench.controllers.utils.pose_rates import PoseRateEstimator
+from ambench.controllers.utils.whole_body_control import (
+    YAW_LIMIT,
+    arm_target_bounds,
+    limit_whole_body_actions,
+    whole_body_targets,
+)
 from ambench.robots.robot_io import RobotCommand
 
 if TYPE_CHECKING:
@@ -35,6 +42,7 @@ class ActionMode(Enum):
 
     ABSOLUTE_EE_POSE = "absolute_ee_pose"
     ABSOLUTE_BASE_JOINTS = "absolute_base_joints"
+    ACCELERATION_BODY_RATES_JOINTS = "acceleration_body_rates_joints"
 
 
 @configclass
@@ -50,6 +58,8 @@ class ControlPipelineCfg:
         if self.action_mode == ActionMode.ABSOLUTE_EE_POSE:
             return 8
         if self.action_mode == ActionMode.ABSOLUTE_BASE_JOINTS:
+            return 8 + arm_joint_count
+        if self.action_mode == ActionMode.ACCELERATION_BODY_RATES_JOINTS:
             return 8 + arm_joint_count
         raise ValueError(f"Unsupported action mode: {self.action_mode}.")
 
@@ -194,6 +204,73 @@ class ManipulatorDirectPipeline(ControlPipeline):
         self.controller.compute_desired_states(target_pos, target_quat, self.is_first_step)
         output = self.controller.compute(obs)
         return self._command(output, self.env.robot_io.compute_gripper_targets(actions[:, -1]), arm_targets)
+
+
+class ManipulatorAccelerationPipeline(ControlPipeline):
+    """Track acceleration, body-rate feedforward, yaw, and joint commands.
+
+    Normalized inputs are [acceleration_world(3), rates_body(3), yaw(1),
+    arm_positions(n), gripper(1)]. No inverse kinematics or pose differentiation.
+    """
+
+    def __init__(self, env: BaseEnv, cfg: ControlPipelineCfg) -> None:
+        super().__init__(env, cfg)
+        self.applied_actions = torch.zeros((env.num_envs, 7 + len(env.robot_io.arm_joint_ids)), device=env.device)
+        self.rate_limit_fraction = torch.zeros(env.num_envs, device=env.device)
+
+    def process(self, actions: torch.Tensor) -> RobotCommand:
+        arm_count = len(self.env.robot_io.arm_joint_ids)
+        if actions.shape != (self.env.num_envs, 8 + arm_count):
+            raise ValueError("Acceleration commands must contain 7 motion values, arm joints, and gripper.")
+        normalized = actions.clamp(-1.0, 1.0)
+        limits = self.env.robot.data.soft_joint_pos_limits[:, self.env.robot_io.arm_joint_ids]
+        self.applied_actions = limit_whole_body_actions(
+            normalized[:, :-1], self.applied_actions, limits, self.env.physics_dt
+        )
+        self.rate_limit_fraction = (self.applied_actions - normalized[:, :-1]).abs().gt(1e-6).float().mean(dim=-1)
+        acceleration, rates, yaw, arm_targets = whole_body_targets(self.applied_actions, limits)
+        self.controller.set_command(acceleration, rates, yaw)
+        output = self.controller.compute(self._body_state_observation(self.env.robot_io.base_link_idx))
+        return self._command(output, self.env.robot_io.compute_gripper_targets(normalized[:, -1]), arm_targets)
+
+    def reset(self, default_root_state: torch.Tensor, env_ids: torch.Tensor) -> None:
+        super().reset(default_root_state, env_ids)
+        self.applied_actions[env_ids] = 0.0
+        yaw = math_utils.euler_xyz_from_quat(default_root_state[:, 3:7])[2]
+        # euler_xyz_from_quat returns yaw in [0, 2*pi); use the signed angle.
+        self.applied_actions[env_ids, 6] = (math_utils.wrap_to_pi(yaw) / YAW_LIMIT).clamp(-1.0, 1.0)
+        limits = self.env.robot.data.soft_joint_pos_limits[env_ids][:, self.env.robot_io.arm_joint_ids]
+        lower, upper = arm_target_bounds(limits)
+        joints = self.env.robot.data.default_joint_pos[env_ids][:, self.env.robot_io.arm_joint_ids]
+        self.applied_actions[env_ids, 7:] = ((2.0 * joints - lower - upper) / (upper - lower)).clamp(-1.0, 1.0)
+        self.rate_limit_fraction[env_ids] = 0.0
+
+
+class PoseRateAccelerationPipeline(ManipulatorAccelerationPipeline):
+    """Acceleration control with pose-consistent rate feedback and observations."""
+
+    def __init__(self, env: BaseEnv, cfg: ControlPipelineCfg) -> None:
+        super().__init__(env, cfg)
+        self.velocity_estimator = PoseRateEstimator(env.num_envs, len(env.robot_io.arm_joint_ids), env.device)
+
+    def sample_velocity(self) -> PoseRateEstimator:
+        """Share one timestamped measurement between controller and policy reads."""
+        self.velocity_estimator.update(
+            self.env.robot.data.body_link_quat_w[:, self.env.robot_io.base_link_idx],
+            self.env.robot.data.joint_pos[:, self.env.robot_io.arm_joint_ids],
+            self.env.sim.current_time,
+        )
+        return self.velocity_estimator
+
+    def _body_state_observation(self, body_idx: int) -> torch.Tensor:
+        state = super()._body_state_observation(body_idx)
+        if body_idx == self.env.robot_io.base_link_idx:
+            state[:, 10:13] = self.sample_velocity().angular_velocity_b
+        return state
+
+    def reset(self, default_root_state: torch.Tensor, env_ids: torch.Tensor) -> None:
+        super().reset(default_root_state, env_ids)
+        self.velocity_estimator.reset(env_ids)
 
 
 class ManipulatorMPCPipeline(ControlPipeline):

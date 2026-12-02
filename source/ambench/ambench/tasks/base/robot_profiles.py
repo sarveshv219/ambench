@@ -12,15 +12,21 @@ import isaaclab.sim as sim_utils
 from isaaclab.sensors import CameraCfg
 from isaaclab.utils import configclass
 
+from ambench.controllers.acceleration_attitude_ctrl import (
+    AccelerationAttitudeController,
+)
 from ambench.controllers.control_pipeline import (
     ActionMode,
     ControlPipelineCfg,
     EndEffectorPosePipeline,
+    ManipulatorAccelerationPipeline,
     ManipulatorDirectPipeline,
     ManipulatorIKPipeline,
     ManipulatorMPCPipeline,
+    PoseRateAccelerationPipeline,
 )
 from ambench.controllers.controller_cfg import ControllerCfg
+from ambench.controllers.incremental_attitude_ctrl import IncrementalAttitudeController
 from ambench.controllers.l1_adaptive_ctrl import L1AdaptiveController
 from ambench.controllers.pid_4dof_ctrl import PID4DOFController, PID4DOFGains
 from ambench.controllers.pid_6dof_ctrl import PID6DOFController, PID6DOFGains
@@ -335,6 +341,40 @@ UA_QUAD_ABS_PID = _profile(
     ActionMode.ABSOLUTE_EE_POSE,
     _pid4(_QUAD_PID4_GAINS),
     ik=_quad_ik(),
+    ee_camera=QUAD_EE_CAMERA,
+    base_camera=QUAD_BASE_CAMERA,
+)
+UA_QUAD_ACCELERATION = _profile(
+    UAQuadRobotSpecCfg(),
+    ManipulatorAccelerationPipeline,
+    ActionMode.ACCELERATION_BODY_RATES_JOINTS,
+    ControllerCfg(class_type=AccelerationAttitudeController, params={"com_force_source": "reference"}),
+    ee_camera=QUAD_EE_CAMERA,
+    base_camera=QUAD_BASE_CAMERA,
+)
+UA_QUAD_ACCELERATION_BODY_THRUST = _profile(
+    UAQuadRobotSpecCfg(),
+    ManipulatorAccelerationPipeline,
+    ActionMode.ACCELERATION_BODY_RATES_JOINTS,
+    ControllerCfg(class_type=AccelerationAttitudeController, params={"com_force_source": "body_thrust"}),
+    ee_camera=QUAD_EE_CAMERA,
+    base_camera=QUAD_BASE_CAMERA,
+)
+
+UA_QUAD_ACCELERATION_POSE_RATES = _profile(
+    UAQuadRobotSpecCfg(),
+    PoseRateAccelerationPipeline,
+    ActionMode.ACCELERATION_BODY_RATES_JOINTS,
+    ControllerCfg(class_type=AccelerationAttitudeController, params={"com_force_source": "body_thrust"}),
+    ee_camera=QUAD_EE_CAMERA,
+    base_camera=QUAD_BASE_CAMERA,
+)
+
+UA_QUAD_ACCELERATION_INDI_POSE_RATES = _profile(
+    UAQuadRobotSpecCfg(),
+    PoseRateAccelerationPipeline,
+    ActionMode.ACCELERATION_BODY_RATES_JOINTS,
+    ControllerCfg(class_type=IncrementalAttitudeController, params={"com_force_source": "body_thrust"}),
     ee_camera=QUAD_EE_CAMERA,
     base_camera=QUAD_BASE_CAMERA,
 )
