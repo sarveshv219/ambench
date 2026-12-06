@@ -267,6 +267,23 @@ class PPOVecEnv(RslRlVecEnvWrapper):
             commands = whole_body_policy_actions(
                 safe, policy_body_rate_actions=getattr(self.unwrapped.cfg, "policy_body_rate_actions", True)
             )
+            critical = (
+                (h_window < 0).any(dim=1) |
+                (h_ground < 0).any(dim=1) |
+                (ax_max < -4) |
+                (az_min > 3)
+            )
+
+            rate_override = (
+                critical &
+                (commands[:, 3:6].abs().amax(dim=1) > 1e-6)
+            ).float().mean()
+
+            commands[:, 3:6] = torch.where(
+                critical[:, None],
+                torch.zeros_like(commands[:, 3:6]),
+                commands[:, 3:6]
+            )
         else:
             ee_pos = self.unwrapped.robot.data.body_link_pos_w[:, self.unwrapped.ee_link_idx]
             commands = position_actions(actions, ee_pos - self.unwrapped.scene.env_origins)
@@ -285,6 +302,7 @@ class PPOVecEnv(RslRlVecEnvWrapper):
             extras["log"]["Safety/intervention_fraction"] = intervention
             extras["log"]["Safety/infeasible_fraction"] = infeasible
             extras["log"]["Safety/stopping_margin_violation_fraction"] = stopping_violation
+            extras["log"]["Safety/body_rate_override_fraction"] = rate_override
         extras["log"]["Control/action_clip_fraction"] = (actions.abs() > 1.0).float().mean()
         extras.update({name: value.clone() for name, value in self.unwrapped.episode_outcomes.items()})
         return observations, rewards, dones, extras
