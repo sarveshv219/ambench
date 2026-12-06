@@ -58,7 +58,6 @@ simulation_app = app_launcher.app
 import torch
 from rsl_rl.runners import OnPolicyRunner
 
-from ambench.recording import RecordVideo
 from ambench_learn.eval.run import EvalRun
 from ambench_learn.policies.ppo.runtime import (
     PPOVecEnv,
@@ -96,6 +95,7 @@ def main() -> None:
             **perturbations,
         )
         if args_cli.save_video:
+            from ambench.recording import RecordVideo
             validate_video_camera_names(env, args_cli.video_camera_names)
             video_folder = output_dir / "videos"
             env = RecordVideo(
