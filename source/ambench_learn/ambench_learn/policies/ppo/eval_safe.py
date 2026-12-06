@@ -128,6 +128,9 @@ def main() -> None:
                 "Perturbations": perturbations,
                 "Stochastic actions": args_cli.stochastic,
                 "Safety filter": True,
+                "Safety filter version": "v2",
+                "Safety response delay (s)": 0.15,
+                "Safety braking acceleration (m/s^2)": 2.0,
                 "Safety margin (m)": 0.2,
                 "Safety lambda": 3.0,
             },
@@ -151,6 +154,7 @@ def main() -> None:
                     for name in (
                         "Safety/intervention_fraction",
                         "Safety/infeasible_fraction",
+                        "Safety/stopping_margin_violation_fraction",
                         "Task/target_distance_m",
                         "Control/action_clip_fraction",
                         "Control/requested_joint_step_l1",

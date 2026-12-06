@@ -224,8 +224,22 @@ class PPOVecEnv(RslRlVecEnvWrapper):
             margin = 0.2
             lam = 3.0
 
-            h_window = window[:, None, 0] - state[:, :, 0] - margin
-            h_ground = state[:, :, 2] - ground[:, None, 2] - margin
+            tau = 0.15
+            a_brake = 2.0
+
+            vx = state[:, :, 7].clamp_min(0)
+            vz = (-state[:, :, 9]).clamp_min(0)
+
+            buffer_window = vx*tau + vx.square()/(2*a_brake)
+            buffer_ground = vz*tau + vz.square()/(2*a_brake)
+
+            h_window = window[:, None, 0] - state[:, :, 0] - margin - buffer_window
+            h_ground = state[:, :, 2] - ground[:, None, 2] - margin - buffer_ground
+
+            stopping_violation = (
+                (h_window < 0).any(dim=1) |
+                (h_ground < 0).any(dim=1)
+            ).float().mean()
 
             ax_max = (lam**2 * h_window - 2*lam*state[:, :, 7]).amin(dim=1)
             az_min = (-lam**2 * h_ground - 2*lam*state[:, :, 9]).amax(dim=1)
@@ -270,6 +284,7 @@ class PPOVecEnv(RslRlVecEnvWrapper):
         if self.whole_body:
             extras["log"]["Safety/intervention_fraction"] = intervention
             extras["log"]["Safety/infeasible_fraction"] = infeasible
+            extras["log"]["Safety/stopping_margin_violation_fraction"] = stopping_violation
         extras["log"]["Control/action_clip_fraction"] = (actions.abs() > 1.0).float().mean()
         extras.update({name: value.clone() for name, value in self.unwrapped.episode_outcomes.items()})
         return observations, rewards, dones, extras
